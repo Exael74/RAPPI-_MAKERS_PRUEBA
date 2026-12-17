@@ -33,8 +33,8 @@
 | Animación | **Motion** (motion.dev) | Transiciones de KPIs y paneles; respetar `prefers-reduced-motion` |
 | ETL | **Python** (`pandas`) → JSON estático | Reproducible, explicable; se corre una vez y se versiona el output |
 | LLM | **Solo APIs con free tier** (ver §1.1): Google Gemini (AI Studio) → Groq → OpenRouter `:free`, con **tool use** | Presupuesto $0. Las preguntas son cuantitativas: el modelo debe *calcular* sobre los datos vía tools, no "recordar" texto |
-| Integración LLM | **Vercel AI SDK** (`ai` + `@ai-sdk/google`, `@ai-sdk/groq`, `@ai-sdk/openai-compatible`) | Una sola interfaz para varios proveedores → cambiar o encadenar proveedores es 1 línea; streaming + tool calling |
-| Deploy | **Vercel (plan Hobby)** | Gratis, CI automático desde GitHub, variables de entorno para las API keys |
+| Integración LLM | *(actualizado)* cliente `httpx` único contra la API compatible con OpenAI de Gemini/Groq/OpenRouter (`back/app/llm/`) | Una sola interfaz para varios proveedores; cambiar o encadenar = configuración (`LLM_CHAIN`) |
+| Deploy | **AWS** *(actualizado 2026-12-17)*: back en Lambda (contenedor) + Function URL; front en S3 + CloudFront | Free tier permanente (Lambda 1M invocaciones/mes, CloudFront 1 TB/mes); todo en una sola nube; script reproducible `infra/deploy_aws.sh` |
 
 ### 1.1 Estrategia LLM con costo cero
 

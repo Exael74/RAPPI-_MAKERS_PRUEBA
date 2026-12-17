@@ -1,5 +1,5 @@
 /* Asistente conectado a POST /api/chat.
- * - Escritorio (≥1200px): columna fija a la derecha, siempre visible.
+ * - Escritorio (≥1200px): columna derecha desplegable (se contrae a un botón flotante; el estado se recuerda).
  * - 720–1199px: panel deslizable desde la derecha. Móvil: pantalla completa desde el botón flotante.
  * - La respuesta del modelo es texto plano: se pinta creando nodos (nunca innerHTML con su texto);
  *   líneas "- " / "1. " se convierten en listas.
@@ -32,15 +32,21 @@ export function initChat() {
   const sendBtn = document.getElementById("chatSend");
   const stopBtn = document.getElementById("chatStop");
   const closeBtn = document.getElementById("chatClose");
+  const toggleBtn = document.getElementById("chatToggle");
+  const fab = document.querySelector(".fab");
   const status = document.getElementById("chatStatus");
   const triggers = Array.from(document.querySelectorAll("[data-open-assistant]"));
+  const root = document.documentElement;
   const mqDock = window.matchMedia("(min-width: 1200px)");
   const docked = () => mqDock.matches;
+  const COLLAPSE_KEY = "pulso-chat-collapsed";
 
   const messages = []; // { role, content } que se envían al backend
   let lastTrigger = null;
   let pending = null;
   let closeTimer = 0;
+  let collapsed = false; // solo aplica en escritorio (columna acoplada)
+  try { collapsed = localStorage.getItem(COLLAPSE_KEY) === "1"; } catch {}
 
   /* ---------------- estado de conexión ---------------- */
   function renderStatus(mode) {
@@ -55,48 +61,65 @@ export function initChat() {
   function applyMode() {
     clearTimeout(closeTimer);
     if (docked()) {
+      root.classList.toggle("chat-collapsed", collapsed);
+      root.classList.remove("chat-open");
       panel.hidden = false;
       panel.classList.add("is-open");
       panel.setAttribute("role", "complementary");
-      document.documentElement.classList.remove("chat-open");
-      setExpanded(true);
+      setExpanded(!collapsed);
+      toggleBtn.setAttribute("aria-expanded", String(!collapsed));
+      toggleBtn.setAttribute("aria-label", collapsed ? "Expandir asistente" : "Contraer asistente");
     } else {
+      root.classList.remove("chat-collapsed");
       panel.setAttribute("role", "dialog");
       panel.classList.remove("is-open");
       panel.hidden = true;
       setExpanded(false);
+      toggleBtn.setAttribute("aria-expanded", "false");
     }
   }
   function setExpanded(v) {
     triggers.forEach((b) => b.setAttribute("aria-expanded", String(v)));
   }
+  function setCollapsed(v, { focus = true } = {}) {
+    collapsed = !!v;
+    try { localStorage.setItem(COLLAPSE_KEY, collapsed ? "1" : "0"); } catch {}
+    applyMode();
+    if (!docked() || !focus) return;
+    (collapsed ? fab : toggleBtn)?.focus({ preventScroll: true });
+  }
   function open(trigger) {
-    if (docked()) { input.focus({ preventScroll: true }); return; }
+    if (docked()) {
+      if (collapsed) setCollapsed(false, { focus: false });
+      input.focus({ preventScroll: true });
+      return;
+    }
     clearTimeout(closeTimer);
     lastTrigger = trigger || document.activeElement;
     panel.hidden = false;
-    document.documentElement.classList.add("chat-open");
+    root.classList.add("chat-open");
     requestAnimationFrame(() => requestAnimationFrame(() => panel.classList.add("is-open")));
     setExpanded(true);
     setTimeout(() => input.focus({ preventScroll: true }), 60);
   }
   function close({ restoreFocus = true } = {}) {
-    if (docked()) return;
+    if (docked()) { setCollapsed(true, { focus: restoreFocus }); return; }
     panel.classList.remove("is-open");
-    document.documentElement.classList.remove("chat-open");
+    root.classList.remove("chat-open");
     setExpanded(false);
     const dur = parseFloat(getComputedStyle(panel).transitionDuration) * 1000 || 0;
     closeTimer = setTimeout(() => { panel.hidden = true; }, dur + 20);
     if (restoreFocus && lastTrigger && document.contains(lastTrigger)) lastTrigger.focus({ preventScroll: true });
   }
-  const isOpen = () => docked() || panel.classList.contains("is-open");
+  const isOpen = () => (docked() ? !collapsed : panel.classList.contains("is-open"));
 
   applyMode();
   mqDock.addEventListener("change", applyMode);
   triggers.forEach((b) => b.addEventListener("click", () => (isOpen() ? close() : open(b))));
   closeBtn.addEventListener("click", () => close());
+  toggleBtn.addEventListener("click", () => setCollapsed(!collapsed));
   panel.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !docked()) { e.stopPropagation(); close(); }
+    if (e.key === "Escape") { e.stopPropagation(); close(); }
   });
 
   /* ---------------- sugerencias ---------------- */

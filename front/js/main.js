@@ -2,6 +2,7 @@
 import * as api from "./api.js";
 import { createTimeSeries, createHeatmap, createDailyBars, reducedMotion, focusChart } from "./charts.js";
 import { initChat } from "./chat.js";
+import { initGlass, setGlassAppearance, initGlassInteraction } from "./glass.js";
 import {
   toWall, toDateKey, weekdayMon0, hourOf, fmtInt, fmtCompact, fmtPct, fmtSignedPct, fmtDuration,
   fmtDay, fmtDayLong, fmtDateTime, fmtTime, fmtRange, RES_LABEL, MIN, DAY, dropOf, fmtMillions,
@@ -54,6 +55,7 @@ function initTheme() {
     btn.setAttribute("aria-pressed", String(isDark));
     const bg = getComputedStyle(root).getPropertyValue("--bg").trim();
     $$('meta[name="theme-color"]').forEach((m) => m.setAttribute("content", bg));
+    setGlassAppearance(theme); // curva de tono Regular clara/oscura del filtro de refracción
     [ts, heat, bars].forEach((c) => c?.rerender());
   };
   apply(urlTheme || stored || (mq.matches ? "dark" : "light"));
@@ -580,6 +582,8 @@ function boot() {
     onDayClick: (a, b) => { selectIncident(null, { zoom: false }); ts.focus(a, b); scrollToSeries(); },
   });
   initTheme();
+  initGlass({ theme: document.documentElement.dataset.theme });
+  initGlassInteraction();
   renderSource(api.getSource());
   api.onSourceChange(renderSource);
   initInfoTips();

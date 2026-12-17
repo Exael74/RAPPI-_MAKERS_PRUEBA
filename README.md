@@ -15,7 +15,7 @@ back/  FastAPI ──► /api/summary, /series, /daily, /heatmap, /incidents, /g
         │          /api/chat ──► Gemini → Groq → modo offline (tools = la misma analítica)
         │          Despliegue: AWS Lambda (imagen de contenedor) + Function URL
         ▼
-front/ HTML/CSS/JS + ECharts (sin build) ──► Vercel
+front/ HTML/CSS/JS + ECharts (sin build) ──► S3 privado + CloudFront (HTTPS)
 ```
 
 | Carpeta | Contenido |
@@ -23,6 +23,7 @@ front/ HTML/CSS/JS + ECharts (sin build) ──► Vercel
 | `data/raw/` | CSV originales (`synthetic_monitoring_visible_stores`, cada 10 s, 1–11 feb 2026, hora Colombia) |
 | `back/` | API y analítica: ver [back/README.md](back/README.md) y el contrato en [back/API.md](back/API.md) |
 | `front/` | Dashboard y chat: `index.html`, `styles.css`, `js/`, `mock/` (respaldo estático) |
+| `infra/deploy_aws.sh` | Despliegue completo en AWS (ECR → Lambda + Function URL; S3 + CloudFront), idempotente |
 | `PLAN.md` | Plan de desarrollo y decisiones |
 
 ## Correr en local
@@ -38,6 +39,16 @@ cp .env.example .env    # GEMINI_API_KEY y GROQ_API_KEY (free tier)
 # Frontend (otra terminal)
 cd front && python -m http.server 5500    # http://localhost:5500
 ```
+
+## Despliegue (AWS, us-east-1)
+
+```bash
+bash infra/deploy_aws.sh     # requiere aws CLI con sesión, docker y back/.env
+```
+
+- **API:** AWS Lambda con imagen de contenedor (Python 3.13 + Mangum). 1 GB de memoria, 60 s de timeout y Function URL pública. Free tier permanente de 1M de invocaciones al mes; arranque en frío de ~3 s.
+- **Front:** bucket S3 privado servido por CloudFront con Origin Access Control y HTTPS. `config.js` recibe la URL de la API en el build.
+- **Secretos:** las claves del LLM viven solo como variables de entorno de la Lambda. CORS restringido al dominio de CloudFront.
 
 ## Decisiones clave
 
