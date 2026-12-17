@@ -27,3 +27,6 @@ htmlcov/
 
 # Capturas de referencia locales (no van al repo)
 Screenshot*.png
+
+# Presentación (se envía por correo, no va al repo)
+presentacion/
