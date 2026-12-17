@@ -24,3 +24,6 @@ node_modules/
 coverage/
 .coverage
 htmlcov/
+
+# Capturas de referencia locales (no van al repo)
+Screenshot*.png
