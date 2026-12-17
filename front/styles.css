@@ -1285,12 +1285,30 @@ tbody tr:first-child td, tbody tr:first-child th { border-top: 0; }
 /* ------------------------------------------------------------ distribución 6/10 + 4/10 */
 .dash { min-width: 0; }
 @media (min-width: 1200px) {
+  /* 2 pistas siempre (4fr → 0fr) para que la columna del asistente pueda interpolar su ancho */
   .app {
     display: grid;
     grid-template-columns: minmax(0, 6fr) minmax(0, 4fr);
     align-items: start;
+    overflow-x: clip;
+    transition: grid-template-columns 320ms var(--ease-drawer);
   }
-  .fab { display: none; }
+  /* FAB: oculto mientras el asistente está desplegado; aparece al contraerlo */
+  .app .fab {
+    display: inline-flex;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateY(8px) scale(0.96);
+    transition: opacity 150ms ease, transform 150ms var(--ease-out), visibility 0s 150ms;
+  }
+  .chat-collapsed .app .fab {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: none;
+    transition: opacity 180ms var(--ease-out) 160ms, transform 220ms var(--spring) 160ms, visibility 0s;
+  }
   /* el asistente es una columna acoplada, alto completo, scroll interno; se contrae con #chatToggle */
   .assistant,
   .assistant[hidden] {
@@ -1299,22 +1317,93 @@ tbody tr:first-child td, tbody tr:first-child th { border-top: 0; }
     inset: auto;
     top: 12px;
     width: auto;
+    min-width: 0;
     height: calc(100dvh - 24px);
     margin: 12px var(--gutter) 12px 0;
     transform: none;
     opacity: 1;
-    transition: none;
+    transition: margin-right 320ms var(--ease-drawer), visibility 0s;
     z-index: 5;
   }
-  /* asistente contraído: el dashboard ocupa todo el ancho y el botón flotante lo reabre */
-  .chat-collapsed .app { grid-template-columns: minmax(0, 1fr); }
+  .assistant > * {
+    transition: opacity 200ms ease 80ms, transform 320ms var(--ease-drawer);
+  }
+  /* asistente contraído: la rejilla pasa a 1fr 0fr; el panel se estrecha, su contenido se desvanece */
+  .chat-collapsed .app { grid-template-columns: minmax(0, 1fr) minmax(0, 0fr); }
+  /* con View Transitions el panel conserva su ancho al contraerse (fuera de la pista de 0px) para que
+     la instantánea se deslice sin deformarse */
+  html.vt-anim.chat-collapsed .assistant,
+  html.vt-anim.chat-collapsed .assistant[hidden] {
+    width: var(--assist-w, auto);
+    margin-right: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: margin-right 320ms var(--ease-drawer), visibility 0s 320ms;
+  }
   .chat-collapsed .assistant,
-  .chat-collapsed .assistant[hidden] { display: none !important; }
-  .chat-collapsed .fab { display: inline-flex; }
+  .chat-collapsed .assistant[hidden] {
+    margin-right: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: margin-right 320ms var(--ease-drawer), visibility 0s 320ms;
+  }
+  .chat-collapsed .assistant > * {
+    opacity: 0;
+    transform: translateX(24px);
+    transition: opacity 140ms ease, transform 260ms var(--ease-drawer);
+  }
   #chatToggle { display: inline-flex; }
   #chatClose { display: none; }
   .dash .topbar, .dash .filters-wrap, .dash .page { width: calc(100% - 2 * var(--gutter)); }
 }
+
+/* ------------------------------------------------------------ despliegue con View Transitions (Chromium / Safari 18+) */
+/* Las instantáneas (vieja y nueva) se animan en el compositor; el layout solo se recalcula una vez. */
+@media (min-width: 1200px) {
+  .assistant { view-transition-name: assistant; }
+  .app .fab { view-transition-name: assist-fab; }
+}
+/* mientras corre la View Transition no deben ejecutarse además las transiciones CSS del layout */
+.vt-fold .app,
+.vt-fold .assistant,
+.vt-fold .assistant > *,
+.vt-fold .app .fab { transition: none !important; }
+/* tras capturar las instantáneas, el FAB real se oculta: si no, se ve por el hueco que deja en la raíz.
+   Con opacity (no visibility): un elemento que pasa a visibility:hidden pierde el foco recién movido a él. */
+.vt-play .app .fab { opacity: 0 !important; }
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) { animation-duration: 320ms; animation-timing-function: var(--ease-out); }
+::view-transition-group(assistant),
+::view-transition-old(assistant),
+::view-transition-new(assistant) { animation-duration: 320ms; animation-timing-function: var(--ease-drawer); }
+::view-transition-group(assist-fab),
+::view-transition-old(assist-fab),
+::view-transition-new(assist-fab) { animation-duration: 220ms; }
+::view-transition-group(assist-fab) { animation-timing-function: var(--spring); }
+html.chat-collapsed::view-transition-group(assist-fab) { animation-delay: 150ms; }
+::view-transition-old(assist-fab),
+::view-transition-new(assist-fab) { animation-timing-function: var(--ease-out); }
+@keyframes vt-fab-in { from { opacity: 0; transform: translateY(8px) scale(0.96); } }
+@keyframes vt-fab-out { to { opacity: 0; transform: translateY(8px) scale(0.96); } }
+/* página: la instantánea nueva se funde encima de la vieja (si ambas se desvanecen a la vez, el fondo
+   se transparenta y se ve un destello lavado) */
+::view-transition-old(root),
+::view-transition-new(root) { mix-blend-mode: normal; }
+::view-transition-old(root) { animation: none; opacity: 1; }
+::view-transition-new(root) { animation: vt-page-in 220ms var(--ease-drawer) both; }
+@keyframes vt-page-in { from { opacity: 0; } }
+/* contraer: el panel se desliza fuera por la derecha; expandir: entra desde el borde derecho.
+   El movimiento lo hace la interpolación de caja del grupo; las instantáneas no se atenúan. */
+::view-transition-old(assistant),
+::view-transition-new(assistant) { animation: none; mix-blend-mode: normal; }
+html.chat-collapsed::view-transition-new(assistant) { opacity: 0; }
+html:not(.chat-collapsed)::view-transition-old(assistant) { opacity: 0; }
+/* FAB: aparece con retraso tras el panel al contraer; se desvanece al expandir */
+html.chat-collapsed::view-transition-new(assist-fab) { animation: vt-fab-in 200ms var(--ease-out) 150ms both; }
+html.chat-collapsed::view-transition-old(assist-fab) { animation: none; opacity: 0; }
+html:not(.chat-collapsed)::view-transition-old(assist-fab) { animation: vt-fab-out 140ms ease both; }
+html:not(.chat-collapsed)::view-transition-new(assist-fab) { animation: none; opacity: 0; }
 
 /* ------------------------------------------------------------ responsive (según el ancho real del dashboard) */
 @container page (max-width: 1120px) {
@@ -1462,6 +1551,15 @@ tbody tr:first-child td, tbody tr:first-child th { border-top: 0; }
   .dots i { animation: none; opacity: 0.6; }
   .chip--action:active { transform: none; }
   .switch__thumb, .meter span { transition: none; }
+}
+
+@media (prefers-reduced-motion: reduce) and (min-width: 1200px) {
+  .app { transition: none; }
+  .assistant, .assistant[hidden],
+  .chat-collapsed .assistant, .chat-collapsed .assistant[hidden] { transition: none; }
+  .assistant > *, .chat-collapsed .assistant > * { transition: none; transform: none; opacity: 1; }
+  .chat-collapsed .app .fab,
+  .chat-collapsed .fab { transition: opacity 150ms ease, visibility 0s; }
 }
 
 @media (forced-colors: active) {

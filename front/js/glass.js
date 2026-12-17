@@ -216,8 +216,18 @@ export function initGlass({ theme = "light" } = {}) {
     for (const e of entries) {
       const s = e.target.__lg;
       if (!s) continue;
+      // Ajuste barato e inmediato: el filtro ya cubre el tamaño nuevo (el mapa se estira solo);
+      // la regeneración del mapa sigue con debounce para no trabajar por frame durante animaciones.
+      const r = e.target.getBoundingClientRect();
+      const width = Math.round(r.width), height = Math.round(r.height);
+      if (width >= 8 && height >= 8 && (width !== s.w || height !== s.h)) {
+        const refraction = Math.min(MAX_REFRACTION, 0.75 * Math.min(width, height));
+        const { f, image, disp } = s.nodes;
+        for (const n of [f, image]) { n.setAttribute("width", String(width)); n.setAttribute("height", String(height)); }
+        disp.setAttribute("scale", String(2 * refraction));
+      }
       clearTimeout(s.t);
-      s.t = setTimeout(() => sync(s), 120); // regenera solo al cambiar de tamaño, nunca por frame
+      s.t = setTimeout(() => sync(s), 120); // regenera el mapa solo al asentarse el tamaño, nunca por frame
     }
   });
   const attach = (node) => {

@@ -15,6 +15,12 @@
       try { t = t || localStorage.getItem("pulso-theme"); } catch (e) {}
       if (!t) t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
       document.documentElement.dataset.theme = t;
+      // Asistente contraído en escritorio antes del primer pintado (evita el salto al cargar)
+      try {
+        if (matchMedia("(min-width: 1200px)").matches && localStorage.getItem("pulso-chat-collapsed") === "1") {
+          document.documentElement.classList.add("chat-collapsed");
+        }
+      } catch (e) {}
     })();
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />

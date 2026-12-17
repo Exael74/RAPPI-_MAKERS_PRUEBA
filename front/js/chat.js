@@ -38,6 +38,7 @@ export function initChat() {
   const triggers = Array.from(document.querySelectorAll("[data-open-assistant]"));
   const root = document.documentElement;
   const mqDock = window.matchMedia("(min-width: 1200px)");
+  const mqReduce = window.matchMedia("(prefers-reduced-motion: reduce)");
   const docked = () => mqDock.matches;
   const COLLAPSE_KEY = "pulso-chat-collapsed";
 
@@ -45,6 +46,7 @@ export function initChat() {
   let lastTrigger = null;
   let pending = null;
   let closeTimer = 0;
+  let vtSeq = 0;
   let collapsed = false; // solo aplica en escritorio (columna acoplada)
   try { collapsed = localStorage.getItem(COLLAPSE_KEY) === "1"; } catch {}
 
@@ -66,6 +68,9 @@ export function initChat() {
       panel.hidden = false;
       panel.classList.add("is-open");
       panel.setAttribute("role", "complementary");
+      // el panel sigue en la rejilla (se anima su ancho): inert lo saca del foco y del árbol accesible
+      panel.inert = collapsed;
+      if (fab) fab.inert = !collapsed;
       setExpanded(!collapsed);
       toggleBtn.setAttribute("aria-expanded", String(!collapsed));
       toggleBtn.setAttribute("aria-label", collapsed ? "Expandir asistente" : "Contraer asistente");
@@ -74,6 +79,8 @@ export function initChat() {
       panel.setAttribute("role", "dialog");
       panel.classList.remove("is-open");
       panel.hidden = true;
+      panel.inert = false;
+      if (fab) fab.inert = false;
       setExpanded(false);
       toggleBtn.setAttribute("aria-expanded", "false");
     }
@@ -81,17 +88,43 @@ export function initChat() {
   function setExpanded(v) {
     triggers.forEach((b) => b.setAttribute("aria-expanded", String(v)));
   }
-  function setCollapsed(v, { focus = true } = {}) {
-    collapsed = !!v;
+  /** Aplica el cambio de modo; en escritorio con View Transitions anima las instantáneas (compositor)
+   *  en vez de re-maquetar por frame. Si el navegador no la soporta, corre la transición CSS. */
+  function commitMode(after) {
+    const run = () => { applyMode(); after?.(); };
+    if (!(docked() && document.startViewTransition && !mqReduce.matches)) { run(); return; }
+    const seq = ++vtSeq;
+    root.classList.remove("vt-play");
+    root.classList.add("vt-fold");
+    try {
+      const t = document.startViewTransition(run);
+      const done = () => { if (seq === vtSeq) root.classList.remove("vt-fold", "vt-play"); };
+      // las instantáneas ya están tomadas: oculta el FAB real para que no asome por el hueco de la raíz
+      t.ready.finally(() => { if (seq === vtSeq) root.classList.add("vt-play"); });
+      t.finished.finally(done);
+      t.updateCallbackDone.catch(done);
+    } catch {
+      root.classList.remove("vt-fold", "vt-play");
+      run();
+    }
+  }
+  function setCollapsed(v, { focus = true, after } = {}) {
+    const next = !!v;
+    const was = collapsed;
+    collapsed = next;
     try { localStorage.setItem(COLLAPSE_KEY, collapsed ? "1" : "0"); } catch {}
-    applyMode();
-    if (!docked() || !focus) return;
-    (collapsed ? fab : toggleBtn)?.focus({ preventScroll: true });
+    commitMode(() => {
+      if (docked() && focus) {
+        if (next) fab?.focus({ preventScroll: true });
+        else if (was) toggleBtn.focus({ preventScroll: true });
+      }
+      after?.();
+    });
   }
   function open(trigger) {
     if (docked()) {
-      if (collapsed) setCollapsed(false, { focus: false });
-      input.focus({ preventScroll: true });
+      if (collapsed) setCollapsed(false, { focus: false, after: () => input.focus({ preventScroll: true }) });
+      else input.focus({ preventScroll: true });
       return;
     }
     clearTimeout(closeTimer);
@@ -113,8 +146,17 @@ export function initChat() {
   }
   const isOpen = () => (docked() ? !collapsed : panel.classList.contains("is-open"));
 
+  const appEl = document.querySelector(".app");
+  function syncAssistW() {
+    if (!appEl || !docked()) { root.style.removeProperty("--assist-w"); return; }
+    const gut = parseFloat(getComputedStyle(root).getPropertyValue("--gutter")) || 0;
+    root.style.setProperty("--assist-w", Math.max(0, appEl.clientWidth * 0.4 - gut) + "px");
+  }
   applyMode();
-  mqDock.addEventListener("change", applyMode);
+  syncAssistW();
+  if (appEl) new ResizeObserver(syncAssistW).observe(appEl);
+  if (document.startViewTransition) root.classList.add("vt-anim");
+  mqDock.addEventListener("change", () => { syncAssistW(); applyMode(); });
   triggers.forEach((b) => b.addEventListener("click", () => (isOpen() ? close() : open(b))));
   closeBtn.addEventListener("click", () => close());
   toggleBtn.addEventListener("click", () => setCollapsed(!collapsed));
