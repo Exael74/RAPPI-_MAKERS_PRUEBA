@@ -40,6 +40,21 @@ cp .env.example .env    # GEMINI_API_KEY y GROQ_API_KEY (free tier)
 cd front && python -m http.server 5500    # http://localhost:5500
 ```
 
+## Tests y cobertura
+
+| Parte | Tests | Cobertura | Comando |
+|---|---|---|---|
+| Back (FastAPI, ETL, analítica, chat/LLM) | 140 (pytest) | **98 %** líneas + ramas | `cd back && .venv/Scripts/python -m pytest --cov=app --cov=scripts --cov-branch` |
+| Front (`format.js`, `api.js`) | 21 (`node:test`) | **99,7 %** | `cd front && npm run coverage` |
+
+- La lógica del LLM se prueba **sin red ni cuota** con un proveedor simulado (`httpx.MockTransport`):
+  respaldo 503/429 → siguiente proveedor → modo offline, bucle de tool calling (incluida la
+  `thought_signature` de Gemini), caché, límite de rondas y saneamiento del historial.
+- El front se prueba en Node con `window`, `location` y `fetch` simulados: modo live, caída a mocks
+  (con los JSON reales de `front/mock/`), errores del chat (429/400/501/red/abort) y streaming SSE.
+- Los módulos de UI (`charts.js`, `chat.js`, `glass.js`, `main.js`) dependen de DOM y ECharts. Se verificaron
+  con Chrome headless (capturas y flujos), no con tests unitarios.
+
 ## Despliegue (AWS, us-east-1)
 
 ```bash

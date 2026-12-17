@@ -21,3 +21,6 @@ node_modules/
 .vscode/
 .idea/
 .build-front/
+coverage/
+.coverage
+htmlcov/

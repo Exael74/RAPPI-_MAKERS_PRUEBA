@@ -6,5 +6,7 @@ pandas==3.1.2
 numpy==2.5.5
 tzdata==2026.6
 httpx==0.29.0  # cliente HTTP de los proveedores LLM (y TestClient)
+mangum==0.22.0  # adaptador ASGI -> AWS Lambda
 # Tests
 pytest==9.2.0
+pytest-cov==7.1.0

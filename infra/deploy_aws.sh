@@ -95,7 +95,7 @@ BUILD="$ROOT/.build-front"; rm -rf "$BUILD"; mkdir -p "$BUILD"
 cp -r front/. "$BUILD/"
 sed -i "s#__PROD_API_BASE__#$API_URL#" "$BUILD/config.js"
 aws s3 sync "$BUILD" "s3://$BUCKET" --delete --only-show-errors \
-  --cache-control "public, max-age=300" --exclude "*.DS_Store"
+  --cache-control "public, max-age=300" --exclude "*.DS_Store" \n  --exclude "tests/*" --exclude "package.json" --exclude "coverage/*"
 rm -rf "$BUILD"
 
 DIST_ID="$(aws cloudfront list-distributions --query "DistributionList.Items[?Comment=='$NAME-front'].Id | [0]" --output text 2>/dev/null || true)"

@@ -130,6 +130,11 @@ def _run_with(provider, client, ds, history: list[dict]) -> dict:
     raise ProviderError(provider.name, provider.model, "demasiadas rondas de tools")
 
 
+def _make_client() -> httpx.Client:
+    """Punto de inyección: los tests lo reemplazan por un cliente con transporte simulado."""
+    return httpx.Client()
+
+
 def answer(messages: list[dict]) -> dict:
     ds = A.get_dataset()
     history = _clean_history(messages)
@@ -144,7 +149,7 @@ def answer(messages: list[dict]) -> dict:
                 return {**_cache[key], "cached": True}
 
     errors: list[str] = []
-    with httpx.Client() as client:
+    with _make_client() as client:
         for p in chain():
             try:
                 t0 = time.perf_counter()
