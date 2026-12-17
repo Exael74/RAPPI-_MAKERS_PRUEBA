@@ -1,0 +1,5 @@
+**
+!back/requirements-lambda.txt
+!back/app/**
+!data/raw/**
+**/__pycache__

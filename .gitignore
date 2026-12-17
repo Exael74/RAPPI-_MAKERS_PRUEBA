@@ -1,0 +1,22 @@
+# Basura de macOS del zip original
+__MACOSX/
+.DS_Store
+
+# Secretos
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+back/data/processed/clean_series.pkl
+
+# Node / Vercel
+node_modules/
+.vercel/
+
+# Editor
+.vscode/
+.idea/

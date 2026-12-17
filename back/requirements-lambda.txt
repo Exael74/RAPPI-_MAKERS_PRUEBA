@@ -1,0 +1,8 @@
+# Dependencias de runtime para la imagen de AWS Lambda (sin uvicorn ni pytest).
+fastapi==0.168.2
+pydantic==2.14.4
+pandas==3.1.2
+numpy==2.5.5
+tzdata==2026.6
+httpx==0.29.0
+mangum==0.22.0

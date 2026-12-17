@@ -1,0 +1,47 @@
+# Disponibilidad de tiendas · Dashboard + Chatbot
+
+Prueba técnica **Rappi · AI Interns**. Una aplicación web que convierte el histórico de disponibilidad de tiendas en:
+
+1. **Dashboard**: KPIs, serie de tiempo con línea esperada, incidentes y huecos, mapa de calor día × hora, comparativa por día y filtros.
+2. **Chatbot semántico**: responde preguntas en lenguaje natural sobre los mismos datos, usando un LLM gratuito con *tool calling*, y puede hacer zoom en el gráfico.
+
+## Arquitectura
+
+```
+data/raw/*.csv (201 exports, formato ancho)
+        │  ETL (pandas): melt, deduplicación, huecos, baseline, incidentes
+        ▼
+back/  FastAPI ──► /api/summary, /series, /daily, /heatmap, /incidents, /gaps, /stats, /compare ...
+        │          /api/chat ──► Gemini → Groq → modo offline (tools = la misma analítica)
+        │          Despliegue: AWS Lambda (imagen de contenedor) + Function URL
+        ▼
+front/ HTML/CSS/JS + ECharts (sin build) ──► Vercel
+```
+
+| Carpeta | Contenido |
+|---|---|
+| `data/raw/` | CSV originales (`synthetic_monitoring_visible_stores`, cada 10 s, 1–11 feb 2026, hora Colombia) |
+| `back/` | API y analítica: ver [back/README.md](back/README.md) y el contrato en [back/API.md](back/API.md) |
+| `front/` | Dashboard y chat: `index.html`, `styles.css`, `js/`, `mock/` (respaldo estático) |
+| `PLAN.md` | Plan de desarrollo y decisiones |
+
+## Correr en local
+
+```bash
+# Backend
+cd back
+python -m venv .venv && .venv/Scripts/python -m pip install -r requirements.txt   # (Linux/macOS: .venv/bin/python)
+cp .env.example .env    # GEMINI_API_KEY y GROQ_API_KEY (free tier)
+.venv/Scripts/python -m uvicorn app.main:app --port 8000
+.venv/Scripts/python -m pytest -q
+
+# Frontend (otra terminal)
+cd front && python -m http.server 5500    # http://localhost:5500
+```
+
+## Decisiones clave
+
+- **Los datos son una serie agregada, no eventos por tienda.** Una sola métrica de monitoreo sintético cada 10 s. El dashboard mide disponibilidad agregada frente a lo esperado.
+- **Incidente = caída frente a lo esperado**, donde lo esperado es la mediana del mismo minuto en los otros días, ajustada al nivel del día. Los cierres nocturnos programados (23:05, 23:35 y 00:00) se separan de las caídas reales.
+- **El chatbot usa tools en lugar de RAG.** Las preguntas son numéricas: el LLM interpreta la pregunta y llama funciones deterministas, que son las mismas que alimentan el dashboard.
+- **Presupuesto $0.** Solo LLMs con free tier, con respaldo entre proveedores, caché, rate limit y un modo offline basado en reglas.
