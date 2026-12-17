@@ -827,7 +827,15 @@ fieldset.field > legend + * { clear: both; }
 
 /* contenedores de gráficos: altura explícita incluye la banda de ejes */
 .chart { position: relative; width: 100%; }
-.chart--series { height: 420px; }
+.chart--series {
+  height: 420px;
+  /* el navegador conserva el scroll vertical de la página; el gesto horizontal y el pellizco
+     sobre la serie los maneja charts.js (desplazar / acercar la ventana de tiempo) */
+  touch-action: pan-y;
+  overscroll-behavior-x: contain;
+  user-select: none;
+  -webkit-user-select: none;
+}
 .chart--heat { height: 344px; }
 .chart--daily { height: 300px; }
 .chart > div:first-child { transition: opacity 150ms ease; }

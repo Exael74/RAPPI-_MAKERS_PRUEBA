@@ -432,6 +432,167 @@ export function createTimeSeries(el, { fetchSeries, onStatus }) {
     }, 180);
   });
 
+  attachPanGestures();
+
+  /* ---------------- gestos: desplazar la ventana de tiempo ----------------
+   * - Trackpad: deslizar con dos dedos a los lados (deltaX) o Shift + rueda → desplaza.
+   *   La rueda vertical y el pellizco del trackpad (ctrl + rueda) siguen haciendo zoom (ECharts).
+   * - Táctil: un dedo en horizontal → desplaza (con inercia al soltar); dos dedos → pellizco para
+   *   acercar/alejar. touch-action: pan-y deja el scroll vertical de la página al navegador.
+   * - El cambio de resolución lo sigue disparando el evento datazoom (con debounce). */
+  function attachPanGestures() {
+    const MIN_SPAN = 20 * MIN;
+    const plotRect = () => {
+      try { return chart.getModel().getComponent("grid", 0).coordinateSystem.getRect(); }
+      catch { return { x: 0, width: el.clientWidth || 1 }; }
+    };
+    let queued = null, raf = 0;
+    /** Aplica una ventana [a, b] acotada al rango, agrupando las peticiones por frame. */
+    function setView(a, b) {
+      if (!st.range) return false;
+      const [r0, r1] = st.range;
+      const span = Math.min(b - a, r1 - r0);
+      let hit = false;
+      if (a < r0) { a = r0; hit = true; }
+      if (a + span > r1) { a = r1 - span; hit = true; }
+      st.view = [a, a + span];
+      queued = st.view;
+      if (!raf) {
+        raf = requestAnimationFrame(() => {
+          raf = 0;
+          if (queued) chart.dispatchAction({ type: "dataZoom", startValue: queued[0], endValue: queued[1] });
+        });
+      }
+      return hit;
+    }
+    /** Desplaza la ventana `dpx` píxeles del área del gráfico (positivo = hacia fechas posteriores). */
+    function panPx(dpx) {
+      const [a, b] = st.view || st.range;
+      const ms = (dpx * (b - a)) / Math.max(1, plotRect().width);
+      return setView(a + ms, b + ms);
+    }
+
+    /* inercia al soltar (proyección exponencial, como el scroll nativo) */
+    let inertia = 0;
+    const stopInertia = () => { cancelAnimationFrame(inertia); inertia = 0; };
+    function fling(v) { // v en px/ms
+      if (reducedMotion() || Math.abs(v) < 0.08) return;
+      let last = performance.now();
+      const step = (now) => {
+        const dt = Math.min(32, now - last);
+        last = now;
+        const hit = panPx(v * dt);
+        v *= Math.pow(0.995, dt);
+        inertia = !hit && Math.abs(v) > 0.02 ? requestAnimationFrame(step) : 0;
+      };
+      inertia = requestAnimationFrame(step);
+    }
+
+    /* trackpad / rueda horizontal */
+    el.addEventListener("wheel", (e) => {
+      if (e.ctrlKey) return; // pellizco del trackpad → zoom de ECharts
+      const horizontal = Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey;
+      if (!horizontal) return; // rueda vertical → zoom de ECharts
+      e.preventDefault(); // también evita el gesto atrás/adelante del navegador
+      e.stopPropagation();
+      stopInertia();
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientWidth : 1;
+      const d = Math.abs(e.deltaX) >= Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      panPx(d * unit);
+    }, { capture: true, passive: false });
+
+    /* táctil: arrastre horizontal y pellizco */
+    const pts = new Map();
+    let mode = null; // null | "pending" | "pan" | "pinch"
+    let start = null, lastX = 0, samples = [], pinch = null, gestured = false;
+    // al soltar tras un arrastre o pellizco, ECharts mostraría el tooltip bajo el dedo: se oculta
+    const hideTipSoon = () => setTimeout(() => chart.dispatchAction({ type: "hideTip" }), 0);
+    const midOf = () => {
+      const [p, q] = [...pts.values()];
+      return { x: (p.x + q.x) / 2, dist: Math.hypot(p.x - q.x, p.y - q.y) };
+    };
+    const localX = (clientX) => clientX - el.getBoundingClientRect().left;
+    function beginPinch() {
+      const m = midOf();
+      const r = plotRect();
+      const [a, b] = st.view || st.range;
+      const frac = Math.min(1, Math.max(0, (localX(m.x) - r.x) / r.width));
+      pinch = { dist: Math.max(1, m.dist), span: b - a, anchor: a + frac * (b - a) };
+      mode = "pinch";
+    }
+    el.addEventListener("pointerdown", (e) => {
+      // el ratón (y el toque en equipos híbridos con puntero fino) lo maneja el dataZoom de ECharts
+      if (e.pointerType === "mouse" || !coarsePointer()) return;
+      stopInertia();
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size === 1) {
+        mode = "pending";
+        start = { x: e.clientX, y: e.clientY };
+        lastX = e.clientX;
+        samples = [];
+      } else if (pts.size === 2) {
+        beginPinch();
+        gestured = true;
+        chart.dispatchAction({ type: "hideTip" });
+      }
+    });
+    el.addEventListener("pointermove", (e) => {
+      if (!pts.has(e.pointerId)) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (mode === "pending") {
+        const dx = e.clientX - start.x, dy = e.clientY - start.y;
+        if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+          mode = "pan";
+          gestured = true;
+          lastX = e.clientX;
+          try { el.setPointerCapture(e.pointerId); } catch {}
+          chart.dispatchAction({ type: "hideTip" });
+        } else if (Math.abs(dy) > 10) {
+          mode = null; // gesto vertical: es scroll de la página
+        }
+        return;
+      }
+      if (mode === "pan") {
+        const d = lastX - e.clientX; // dedo a la izquierda → fechas posteriores
+        lastX = e.clientX;
+        panPx(d);
+        const now = performance.now();
+        samples.push({ t: now, d });
+        while (samples.length && now - samples[0].t > 100) samples.shift();
+      } else if (mode === "pinch" && pts.size >= 2) {
+        const m = midOf();
+        const r = plotRect();
+        const full = st.range[1] - st.range[0];
+        const span = Math.min(full, Math.max(MIN_SPAN, (pinch.span * pinch.dist) / Math.max(1, m.dist)));
+        const frac = Math.min(1, Math.max(0, (localX(m.x) - r.x) / r.width));
+        setView(pinch.anchor - frac * span, pinch.anchor - frac * span + span);
+      }
+    });
+    const end = (e) => {
+      if (!pts.has(e.pointerId)) return;
+      pts.delete(e.pointerId);
+      if (mode === "pinch" && pts.size === 1) { // queda un dedo: sigue desplazando sin salto
+        const [p] = [...pts.values()];
+        mode = "pan";
+        lastX = p.x;
+        samples = [];
+        return;
+      }
+      if (mode === "pan" && pts.size === 0) {
+        const dt = samples.length > 1 ? samples[samples.length - 1].t - samples[0].t : 0;
+        const dist = samples.reduce((s, x) => s + x.d, 0);
+        if (e.type === "pointerup" && dt > 0) fling(dist / dt);
+        mode = null;
+      }
+      if (pts.size === 0) {
+        mode = null;
+        if (gestured) { gestured = false; hideTipSoon(); }
+      }
+    };
+    el.addEventListener("pointerup", end);
+    el.addEventListener("pointercancel", end);
+  }
+
   const api = {
     chart,
     setOverview(data, range) {
